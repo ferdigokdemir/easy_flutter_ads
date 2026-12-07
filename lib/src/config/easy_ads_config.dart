@@ -21,6 +21,7 @@ class EasyAdsConfig {
     this.bannerEnabled = true,
     this.loadTimeout = const Duration(seconds: 30),
     this.sdkInitTimeout = const Duration(seconds: 5),
+    this.showStartTimeout = const Duration(seconds: 5),
     this.fullScreenTtl = const Duration(minutes: 50),
     this.appOpenTtl = const Duration(hours: 3, minutes: 30),
     this.maxLoadRetries = 3,
@@ -90,6 +91,17 @@ class EasyAdsConfig {
   /// latency" snippet: race initialization against a five second timer and
   /// load when either finishes.
   final Duration sdkInitTimeout;
+
+  /// How long a full screen ad may take to open once `show` is called.
+  ///
+  /// The SDK reports an ad that opened, closed or failed to open through
+  /// callbacks, and `show` waits for them. When none arrives — the show call
+  /// itself never answers, or the ad never reaches the screen — the wait would
+  /// last for good, and a splash waiting on the cold start ad would never come
+  /// down. Past this the ad counts as failed to show and is disposed, so it
+  /// cannot surface later over the app. An ad that opened in time is waited
+  /// for until the user closes it, however long that takes.
+  final Duration showStartTimeout;
 
   /// How long a cached interstitial/rewarded ad stays usable.
   ///
@@ -310,6 +322,7 @@ class EasyAdsConfig {
     bool? bannerEnabled,
     Duration? loadTimeout,
     Duration? sdkInitTimeout,
+    Duration? showStartTimeout,
     Duration? fullScreenTtl,
     Duration? appOpenTtl,
     int? maxLoadRetries,
@@ -352,6 +365,7 @@ class EasyAdsConfig {
       bannerEnabled: bannerEnabled ?? this.bannerEnabled,
       loadTimeout: loadTimeout ?? this.loadTimeout,
       sdkInitTimeout: sdkInitTimeout ?? this.sdkInitTimeout,
+      showStartTimeout: showStartTimeout ?? this.showStartTimeout,
       fullScreenTtl: fullScreenTtl ?? this.fullScreenTtl,
       appOpenTtl: appOpenTtl ?? this.appOpenTtl,
       maxLoadRetries: maxLoadRetries ?? this.maxLoadRetries,

@@ -183,11 +183,20 @@ abstract class FullScreenAdManager<T extends AdWithoutView> {
   Future<bool> _showLoadedAd(T ad) async {
     final completer = Completer<bool>();
     final unitId = adUnitId;
+    // Set once the ad is on screen; from then on only the user ends the wait.
+    var opened = false;
+    // Set when [EasyAdsConfig.showStartTimeout] ran out: callbacks that come
+    // in after it belong to an ad already written off and change nothing.
+    var abandoned = false;
+    Timer? openTimer;
 
     assignCallback(
       ad,
       FullScreenContentCallback<T>(
         onAdShowedFullScreenContent: (_) {
+          openTimer?.cancel();
+          if (abandoned) return;
+          opened = true;
           unawaited(runtime.noteShown(format));
           runtime.emit(
             EasyAdEvent(
@@ -212,6 +221,8 @@ abstract class FullScreenAdManager<T extends AdWithoutView> {
           ),
         ),
         onAdDismissedFullScreenContent: (_) {
+          openTimer?.cancel();
+          if (abandoned) return;
           _finishShow(unitId);
           runtime.emit(
             EasyAdEvent(
@@ -223,6 +234,8 @@ abstract class FullScreenAdManager<T extends AdWithoutView> {
           if (!completer.isCompleted) completer.complete(true);
         },
         onAdFailedToShowFullScreenContent: (_, error) {
+          openTimer?.cancel();
+          if (abandoned) return;
           _finishShow(unitId);
           runtime.emit(
             EasyAdEvent(
@@ -238,17 +251,43 @@ abstract class FullScreenAdManager<T extends AdWithoutView> {
       ),
     );
 
-    try {
-      // Set before showing, not in onAdShowedFullScreenContent: between the
-      // show call and that callback there is a window in which another format
-      // could decide nothing is on screen and show over this ad. Google's own
-      // App Open sample sets its isShowingAd flag on the line before show().
-      runtime.isShowingFullScreenAd = true;
-      await performShow(ad);
-    } catch (error, stackTrace) {
+    // Set before showing, not in onAdShowedFullScreenContent: between the
+    // show call and that callback there is a window in which another format
+    // could decide nothing is on screen and show over this ad. Google's own
+    // App Open sample sets its isShowingAd flag on the line before show().
+    runtime.isShowingFullScreenAd = true;
+    // Started before the show call, which may itself never answer.
+    final limit = runtime.config.showStartTimeout;
+    openTimer = Timer(limit, () {
+      if (opened || completer.isCompleted) return;
+      abandoned = true;
+      // Disposed, so an ad that would open late cannot land on the app.
       _finishShow(unitId);
+      runtime.emit(
+        EasyAdEvent(
+          format: format,
+          type: EasyAdEventType.showFailed,
+          adUnitId: unitId,
+          message: 'ad did not open within ${limit.inMilliseconds}ms',
+        ),
+      );
+      completer.complete(false);
+    });
+
+    void failed(Object error, StackTrace stackTrace) {
+      openTimer?.cancel();
       runtime.logError(error, stackTrace);
-      if (!completer.isCompleted) completer.complete(false);
+      if (abandoned || completer.isCompleted) return;
+      _finishShow(unitId);
+      completer.complete(false);
+    }
+
+    // Not awaited: a show call that never answers must still let the timer
+    // end the wait. Its errors, thrown or async, count as a failed show.
+    try {
+      unawaited(performShow(ad).catchError(failed));
+    } catch (error, stackTrace) {
+      failed(error, stackTrace);
     }
 
     return completer.future;

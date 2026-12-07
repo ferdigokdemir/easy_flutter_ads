@@ -1,3 +1,17 @@
+## 0.6.4
+
+`show()` and `showOnColdStart()` stop waiting for a full screen ad that does not
+open.
+
+`show()` waited for the SDK's callbacks — opened, closed, failed to open — with
+no limit. When none came (the show call never answered, or the ad never reached
+the screen), the wait lasted for good, and an app holding its splash on
+`showOnColdStart()` never got past it. New `EasyAdsConfig.showStartTimeout`
+(default 5 seconds) caps the time from the show call to the ad opening: past it
+the ad counts as failed to show (a `showFailed` event), is disposed so it cannot
+open later over the app, and the call returns false. An ad that opened in time
+is still waited for until the user closes it.
+
 ## 0.6.3
 
 `initialize(gatherConsent: false)`: start the SDK for the cold start ad without
